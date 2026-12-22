@@ -1,34 +1,29 @@
-"""Single dense spatial convolution acting on the rotated SAOU midpoint."""
-import numpy as np
-from scipy.optimize import minimize
+"""Single-branch periodic CNN for scalar or vector fields."""
+import torch
+from torch import nn
 
 
-class ThermForceNEEP:
-    """Each offset has its own coefficient. Input is the sufficient statistic
-    sum_x J midpoint(x+d) dot increment(x) / T for every spatial offset d.
-    """
-    def __init__(self, radius):
-        self.size = 2 * radius + 1
+class ThermForceNEEP(nn.Module):
+    def __init__(self, radius, channels=2, width=64, depth=3):
+        super().__init__()
+        if depth < 1 or radius < 0:
+            raise ValueError("Require depth >= 1 and radius >= 0")
+        self.channels = channels
+        layers = [nn.Conv2d(channels, width, 2*radius+1, padding=radius,
+                            padding_mode="circular"), nn.ELU()]
+        for _ in range(depth-1):
+            layers.extend([nn.Conv2d(width, width, 1), nn.ELU()])
+        layers.append(nn.Conv2d(width, channels, 1))
+        self.force = nn.Sequential(*layers)
 
-    def features(self, currents):
-        i = (currents.shape[-1] - self.size) // 2
-        return currents[:, i:i+self.size, i:i+self.size].reshape(len(currents), -1).copy()
+    def forward(self, pair, return_maps=False):
+        if pair.ndim == 4:
+            pair = pair.unsqueeze(2)
+        if pair.ndim != 5 or pair.shape[1:3] != (2, self.channels):
+            raise ValueError("Expected [batch, 2, channels, height, width]")
+        x, y = pair.unbind(1)
+        local = (self.force((x+y)*0.5) * (y-x)).sum(1)
+        return local if return_maps else local.sum((-2,-1))
 
-    def fit(self, currents):
-        x = self.features(currents)
-        scale = x.std(0)
-
-        def objective(w):
-            j = x @ (w / scale)
-            e = np.exp(-j)
-            return (e - j - 1).mean(), -(x.T @ (1 + e)) / (len(j) * scale)
-
-        result = minimize(objective, np.zeros(x.shape[1]), jac=True, method="BFGS",
-                          options={"gtol": 1e-8})
-        if not np.linalg.norm(result.jac) < 1e-5:
-            raise RuntimeError(result.message)
-        self.kernel = (result.x / scale).reshape(self.size, self.size)
-        return self
-
-    def score(self, currents):
-        return self.features(currents) @ self.kernel.ravel()
+    def loss(self, pair):
+        return 4 * torch.expm1(-0.5 * self(pair)).mean()
