@@ -3,7 +3,7 @@ import numpy as np
 from scipy.optimize import minimize
 
 
-class DenseSAOUForce:
+class ThermForceNEEP:
     """Each offset has its own coefficient. Input is the sufficient statistic
     sum_x J midpoint(x+d) dot increment(x) / T for every spatial offset d.
     """

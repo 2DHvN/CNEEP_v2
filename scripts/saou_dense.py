@@ -4,7 +4,7 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from models.dense_saou import DenseSAOUForce
+from models.therm_force_neep import ThermForceNEEP
 from scripts.saou_linear_seeds import L, K, dt, rho
 
 params = [(0.9,0,.3,.3,0),(1.2,.3,.6,0,.3),(.6,0,.3,0,.3)]
@@ -44,7 +44,7 @@ def run(seed):
     weights = {}
     for i in range(3):
         for r in range(5):
-            model = DenseSAOUForce(r).fit(train[i])
+            model = ThermForceNEEP(r).fit(train[i])
             rates[i,r] = model.score(test[i]).mean()/dt
             weights[f"p{i+1}_r{r}"] = model.kernel
     np.savez(out/f"seed{seed}.npz", rates=rates, **weights)
