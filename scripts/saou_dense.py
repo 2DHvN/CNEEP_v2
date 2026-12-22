@@ -11,7 +11,7 @@ params = [(0.9,0,.3,.3,0),(1.2,.3,.6,0,.3),(.6,0,.3,0,.3)]
 temps = [.1,.3,1.,3.,10.]
 theta = np.array([[p[0]-sum(p[1:]), *p[1:]] for p in params])
 phase = dt * K @ theta.T
-truth = theta * (2*(K @ theta).T @ K)
+truth = theta * (2*(K @ theta.T).T @ K)
 offsets = np.arange(-4,5) % L
 out = Path("dense_spectra")
 
