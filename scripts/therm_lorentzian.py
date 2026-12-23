@@ -88,7 +88,7 @@ def fit(job):
     print("fit",i,r,state["step"],rates.mean(),flush=True)
 
 
-def plot():
+def plot(out=out, label="CPU pilot"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -114,7 +114,7 @@ def plot():
     im=ax[1].imshow(delta.mean(2),aspect="auto",cmap="coolwarm",vmin=-abs(delta.mean(2)).max(),vmax=abs(delta.mean(2)).max())
     ax[1].set(yticks=range(11),yticklabels=[f"{x:.3f}" for x in g],xlabel="Radius",ylabel="g",title="Paired EPR increments")
     fig.colorbar(im,ax=ax[1])
-    fig.suptitle("ThermForceNEEP | Lorentzian AMB | lambda = -1, ell = 8, D = 0.01 | CPU pilot")
+    fig.suptitle("ThermForceNEEP | Lorentzian AMB | lambda = -1, ell = 8, D = 0.01 | "+label)
     for ext in ("png","pdf"):
         fig.savefig(out/f"spectra.{ext}",dpi=160)
 
