@@ -88,19 +88,20 @@ def fit(job):
     print("fit",i,r,state["step"],rates.mean(),flush=True)
 
 
-def plot(out=out, label="CPU pilot"):
+def plot(out=out, label="CPU pilot", count=11):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     ref = np.loadtxt(root/"epr_recovery_vs_g.csv",delimiter=",",skiprows=1)
+    ref = ref[:count]
     g = ref[:,0]
-    rates = np.array([[np.load(out/f"{i}_{r}.npy").mean(0) for r in range(6)] for i in range(11)])
+    rates = np.array([[np.load(out/f"{i}_{r}.npy").mean(0) for r in range(6)] for i in range(count)])
     delta = np.diff(rates,axis=1,prepend=0.)
-    active = np.array([np.load(out/f"{i}_ref.npy").mean() for i in range(11)])
+    active = np.array([np.load(out/f"{i}_ref.npy").mean() for i in range(count)])
     with (out/"summary.csv").open("w",newline="") as f:
         w = csv.writer(f)
         w.writerow(["g","R","EPR","increment","increment_sem","test_active","KNEEP","KNEEP_active"])
-        for i,r in np.ndindex(11,6):
+        for i,r in np.ndindex(count,6):
             d = delta[i,r]
             w.writerow([g[i],r,rates[i,r].mean(),d.mean(),d.std(ddof=1)/np.sqrt(3),active[i],*ref[i,[4,3]]])
     fig,ax = plt.subplots(1,2,figsize=(12,5),layout="constrained")
@@ -112,7 +113,7 @@ def plot(out=out, label="CPU pilot"):
     ax[0].legend(ncol=2,fontsize=8)
     ax[0].set(xlabel="g",ylabel="Test EPR")
     im=ax[1].imshow(delta.mean(2),aspect="auto",cmap="coolwarm",vmin=-abs(delta.mean(2)).max(),vmax=abs(delta.mean(2)).max())
-    ax[1].set(yticks=range(11),yticklabels=[f"{x:.3f}" for x in g],xlabel="Radius",ylabel="g",title="Paired EPR increments")
+    ax[1].set(yticks=range(count),yticklabels=[f"{x:.3f}" for x in g],xlabel="Radius",ylabel="g",title="Paired EPR increments")
     fig.colorbar(im,ax=ax[1])
     fig.suptitle("ThermForceNEEP | Lorentzian AMB | lambda = -1, ell = 8, D = 0.01 | "+label)
     for ext in ("png","pdf"):

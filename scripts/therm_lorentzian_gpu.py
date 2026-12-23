@@ -88,9 +88,9 @@ if __name__ == "__main__":
     assert torch.cuda.device_count()==1
     print(torch.cuda.get_device_properties(0))
     out.mkdir(exist_ok=True)
-    (out/"config.json").write_text(json.dumps(dict(reference=cfg,validation_subset=8192,
+    (out/"config.json").write_text(json.dumps(dict(reference=cfg,active_g=[k/1000 for k in range(8)],validation_subset=8192,
         microbatch=256,simulation_seed_base=30000,model="ThermForceNEEP"),indent=2))
-    for i in [5,0,10,1,2,3,4,6,7,8,9]:
+    for i in [5,0,1,2,3,4,6,7]:
         pending = [r for r in [2,1,0,3,4,5] if not (out/f"{i}_{r}.npy").exists()]
         if pending:
             videos = simulate(i)
@@ -98,4 +98,4 @@ if __name__ == "__main__":
                 train_radius(i,r,videos)
             del videos
             torch.cuda.empty_cache()
-    plot(out,"L40S")
+    plot(out,"L40S",count=8)
