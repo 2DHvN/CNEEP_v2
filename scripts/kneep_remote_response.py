@@ -93,6 +93,8 @@ def check_fd(x, normal, pos, step, model, mean, sd, df, dj, raw):
     exact = np.stack((df, dj, raw))[:, :len(x), 0, 0]
     print("max finite-difference errors", abs(fd-exact).max((1, 2)))
     np.testing.assert_allclose(fd, exact, atol=5e-9, rtol=3e-5)
+    if step.g == 0:
+        assert np.max(abs(fd[:, :, DIST >= 15])) == 0
 
 
 def run(args):
@@ -165,9 +167,16 @@ def run(args):
         delta = (jac[select]*tangent).sum(-1)*(DT/2)
         noise.append(((f2-f)**2).mean((1, 2))*.5)
         magnitude.append((delta**2).mean((1, 2)))
+    # A box average has the same spatial support but requires no training.
+    # The spatial average suppresses conserved noise at long wavelengths.
+    delta_box = tangent.mean(-1)*(DT/2)
+    diff = (mid-mid2)[:, None]
+    smoothed = F.avg_pool2d(F.pad(diff, (5, 5, 5, 5), mode="circular"), 11, stride=1)
+    noise.append(.5*np.square(smoothed.numpy()[:, 0]).mean((1, 2)))
+    magnitude.append((delta_box**2).mean((1, 2)))
     np.testing.assert_allclose(magnitude[1], output["force"][5], atol=1e-29, rtol=1e-11)
     ratios = np.sqrt(np.mean(magnitude, axis=1)/np.mean(noise, axis=1)[:, None])
-    print("sensitivity / noise at d=15,20,25 for center, trained and random",
+    print("sensitivity / noise at d=15,20,25 for center, trained, random and box",
           ratios[:, [9, 14, 19]])
     # Compare the actual cut step against the derivative with no FFT truncation
     # of the response, at d=15 and above.

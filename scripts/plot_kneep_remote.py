@@ -56,7 +56,8 @@ def report(root):
     print('noise SDs', floor)
     print('relative response to center, median random',
           (scaled[1, use]/scaled[0, use]).round(3),
-          (scaled[1, use]/np.median(scaled[2:, use], axis=0)).round(3))
+          (scaled[1, use]/np.median(scaled[2:-1, use], axis=0)).round(3))
+    print('box / network', (scaled[-1, use]/scaled[1, use]).round(4))
     print('fraction vs d=6', y[5, 9]/y[5, 0])
     print('maximum relative departure from linear scaling at d>=15',
           np.max(np.abs(y[1:, use]/y[5, use]*g[5]/g[1:, None]-1)))
@@ -69,7 +70,7 @@ def report(root):
     with open(root/'controls.csv', 'w', newline='') as out:
         w = csv.writer(out)
         w.writerow(['g_transition', 'd', 'cut_force_rms', 'raw_midpoint_per_noise',
-                    'kneep_per_noise', *[f'random_{i}_per_noise' for i in range(13, 18)]])
+                    'kneep_per_noise', *[f'random_{i}_per_noise' for i in range(13, 18)], 'box_per_noise'])
         for j in range(len(d)):
             w.writerow([g[5], d[j], cut[j], *scaled[:, j]])
 
@@ -83,12 +84,12 @@ def report(root):
     a.plot(d[use], 1e8*cut[use], 's', mfc='white', mec=INK, ms=5, label='Cut at 5   g = 0.005')
     a.set(xlabel='Distance to the nearer pole, d  (cells)', xlim=(14.6, 28.4),
           xticks=[15, 17, 19, 21, 23, 25, 28])
-    a.legend(loc='upper right', labelspacing=.58)
+    a.legend(loc='upper right', labelspacing=.58, frameon=True, framealpha=.96, edgecolor='none')
     chart(b, 'B   Coupling dependence', 'Only the transition dynamics vary along the x-axis.')
     for j, color, marker in [(9, TEAL, 'o'), (14, BLUE, '^'), (19, COPPER, 's')]:
         b.plot(np.arange(8), 1e8*y[:, j], marker=marker, ms=5, lw=2.1,
                color=color, label=f'd = {d[j]}')
-    b.legend(loc='upper left', labelspacing=.6)
+    b.legend(loc='upper left', labelspacing=.6, frameon=True, framealpha=.96, edgecolor='none')
     b.set(xlabel=r'Transition coupling  $g$  ($\times 10^{-3}$)',
           xticks=np.arange(8), xlim=(-.18, 7.18))
     for ax in [a, b]:
@@ -117,17 +118,21 @@ def report(root):
           xlim=(5.4, 28.5), xticks=[6, 9, 12, 15, 18, 21, 24, 28], ylim=(8.e-10, 7.e-3))
     chart(b, 'B   Controls without training', 'Divide each response by its own one-step noise SD.')
     test = scaled[:, use]*1e6
-    rng = test[2:]
+    rng = test[2:-1]
+    b.set_yscale('log')
+    b.set_yticks([.02, .05, .1, .2, .5, 1, 2, 5, 10], ['0.02','0.05','0.1','0.2','0.5','1','2','5','10'])
+    b.plot(d[use], test[-1], color=INK, lw=1.9, marker='s', ms=4,
+           label='11 × 11 patch mean')
     b.fill_between(d[use], rng.min(0), rng.max(0), color=BLUE, alpha=.14)
     b.plot(d[use], np.median(rng, axis=0), ls='--', color=BLUE, lw=2,
            label='Random nets, median + range')
     b.plot(d[use], test[0], color=COPPER, lw=1.8, marker='^', ms=4, label='Raw midpoint at center')
     b.plot(d[use], test[1], color=TEAL, lw=2, marker='o', ms=4, label='Trained KNEEP')
     b.set(xlabel='Distance, d  (cells)', ylabel=r'RMS / noise SD  ($\times 10^{-6}$)',
-          xlim=(14.6, 28.4), xticks=[15, 17, 19, 21, 23, 25, 28], ylim=(0, 1.12*test.max()))
-    b.legend(loc='upper right', labelspacing=.58)
+          xlim=(14.6, 28.4), xticks=[15, 17, 19, 21, 23, 25, 28], ylim=(.011, 14))
+    b.legend(loc='lower left', labelspacing=.27, fontsize=9.3, frameon=True, framealpha=.97, edgecolor='none')
     fig.text(.052, .076,
-             'The raw midpoint already carries the distant signal. Random networks share the trained architecture and input normalization.',
+             'The patch mean suppresses conserved noise and gives the largest normalized response. All detectors receive the same midpoint.',
              fontsize=11)
     fig.text(.052, .035,
              'The shaded range spans five initializations. Noise SD uses two independent innovations at fixed initial fields. Values are per unit perturbation.',
