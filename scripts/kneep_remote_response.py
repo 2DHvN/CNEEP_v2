@@ -143,8 +143,49 @@ def run(args):
     _, jac = gradients(model, mean, sd, (fields+cut_y)*.5)
     df = (jac[select]*(t0+PROBE*tc)).sum(-1)*DT/2
     assert np.max(abs(df[..., DIST >= 15])) == 0
+    # Raw midpoint and random networks are sensitive without training. To
+    # compare their units, use the change caused by resampling the innovation.
+    step = LorentzianStepper(Physics(lam=-1., g=PROBE), device="cpu",
+                             lramb_root=str(PROJECTS/"LRAMB"))
+    norm2 = torch.randn(norm.shape, dtype=norm.dtype,
+                        generator=torch.Generator().manual_seed(5254))
+    y, y2 = step(fields, norm), step(fields, norm2)
+    mid, mid2 = (fields+y)*.5, (fields+y2)*.5
+    noise = [((mid.numpy()-mid2.numpy())**2).mean((1, 2))*.5]
+    tangent = t0 + PROBE*tl
+    magnitude = [((tangent[..., 0]*(DT/2))**2).mean((1, 2))]
+    trained = model
+    for seed in [None, 13, 14, 15, 16, 17]:
+        if seed is not None:
+            torch.manual_seed(seed)
+            model = ShellForceKNEEP2D(**c["model"]).double().eval().requires_grad_(False)
+        f, jac = gradients(model, mean, sd, mid)
+        f2 = sum(b((mid2[:, None]-mean)/sd)[:, 0] for b in model.branches)
+        f2 = f2.numpy()/(sd*N*N)
+        delta = (jac[select]*tangent).sum(-1)*(DT/2)
+        noise.append(((f2-f)**2).mean((1, 2))*.5)
+        magnitude.append((delta**2).mean((1, 2)))
+    np.testing.assert_allclose(magnitude[1], output["force"][5], atol=1e-29, rtol=1e-11)
+    ratios = np.sqrt(np.mean(magnitude, axis=1)/np.mean(noise, axis=1)[:, None])
+    print("sensitivity / noise at d=15,20,25 for center, trained and random",
+          ratios[:, [9, 14, 19]])
+    # Compare the actual cut step against the derivative with no FFT truncation
+    # of the response, at d=15 and above.
+    i, j = pos[0]
+    def cut_force(initial):
+        mu = np.fft.ifft2(np.fft.fft2(initial.numpy())[:, None]*B5).real
+        extra = torch.from_numpy(PROBE*(mu**2).sum(1))
+        y = step.base(initial, norm) + DT*step.correlate(extra, step.base.active_kernel)
+        v = ((initial+y)[:, None]*.5-mean)/sd
+        return sum(b(v)[:, 0] for b in trained.branches)/(N**2*sd)
+    perturb = torch.zeros_like(fields)
+    perturb[:, i, j], perturb[:, i, (j+2) % N] = 1., -1.
+    dcut = (cut_force(fields+perturb*.01)-cut_force(fields-perturb*.01))/.02
+    print("independent cut check at d >= 15", float(dcut[:, i, (j-DIST[9:]) % N].abs().max()))
+    assert dcut[:, i, (j-DIST[9:]) % N].abs().max().item() < 1e-10
     np.savez_compressed(args.out / "remote.npz", d=DIST, points=args.points,
-                        cut=(df**2).mean(axis=(1, 2)), **output)
+                        cut=(df**2).mean(axis=(1, 2)), noise=noise, magnitude=magnitude,
+                        **output)
 
 
 if __name__ == "__main__":
