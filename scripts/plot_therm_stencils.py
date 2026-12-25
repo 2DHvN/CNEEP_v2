@@ -83,10 +83,10 @@ fig,axes=plt.subplots(1,3,figsize=(13.5,4.4),gridspec_kw=dict(width_ratios=[3,3,
 fig.subplots_adjust(top=.73,bottom=.13,wspace=.32)
 fig.suptitle("Local activity in Lorentzian AMB    /    Where does the EPR come from?",fontsize=16,weight="bold",y=1.01)
 cols=["R = 1","R = 2","R >= 3"]
-heat(axes[0],parts[0,"factored"].T,cols,"Gradient alone  /  g = 0")
+heat(axes[0],parts[0,"factored"].T,cols,"Gradient radius  /  g = 0")
 heat(axes[1],parts[0,"anchored"].T,cols,"Effective force  /  g = 0")
 bias=np.stack([100*(stats[i][0]/stats[i][2]-1) for i in cases],axis=1)
-heat(axes[2],bias,[f"{i/1000:.3f}" for i in cases],"Total EPR error by g")
+heat(axes[2],bias,[f"{i/1000:.3f}" for i in cases],"Total EPR error by g",percent=True)
 fig.text(.5,.01,"Signed rates at left and center. Both include the mobility correction. Errors at right use the original discrete solver as reference.",ha="center",fontsize=10)
 save(fig,"contributions")
 
@@ -126,3 +126,4 @@ for ax,title in zip(axes,["SD of window means","Paired RMSE vs. solver"]):
 fig.legend(*axes[0].get_legend_handles_labels(),loc="upper center",bbox_to_anchor=(.5,.93),ncol=7,frameon=False)
 fig.text(.5,.01,"Non-overlapping windows across 3 trajectories. ISO is the solver reference, with zero paired error.",ha="center",fontsize=9)
 save(fig,"windows")
+
