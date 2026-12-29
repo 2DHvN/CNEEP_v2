@@ -16,6 +16,7 @@ parser.add_argument("kneep",type=Path)
 parser.add_argument("mode",choices=["global","site"])
 parser.add_argument("seeds",nargs="+",type=int)
 parser.add_argument("--antithetic",action="store_true",help="Score paired test transitions from existing checkpoints only")
+parser.add_argument("--extend",action="store_true",help="Compare best initial weights with low LR refinement and fresh batches")
 args=parser.parse_args()
 sys.path.insert(0,str(args.kneep.resolve()))
 from scripts.saou_temperature import ExperimentConfig
@@ -137,6 +138,70 @@ def antithetic(model,mean,std,seed):
     assert abs(maps.sum()-rates.mean().item())<1e-4
     log("antithetic",seed,rates.mean().item(),rates.std().item()/len(rates)**.5)
     np.savez_compressed(out/f"{args.mode}_{seed}_paired.npz",maps=maps,rates=rates.cpu().numpy())
+
+def extend(seed, train, val):
+    from utils.training import _alpha_terms
+    import math
+    name=f"{args.mode}_{seed}"
+    final=out/f"{name}_refit.pt"
+    if (out/f"{name}_refit_paired.npz").exists():
+        return
+    ck=torch.load(out/f"{name}.pt",map_location="cpu",weights_only=False)
+    model=ShellForceKNEEP2D(hidden_channels=64,hidden_layers=3,max_distance=4,activation="elu").cuda()
+    mean,std=ck["mean"].cuda(),ck["std"].cuda()
+    model.load_state_dict(ck["model"])
+    if not final.exists():
+        optim=torch.optim.AdamW(model.parameters(),lr=.0001,weight_decay=.0001)
+        best=float("inf")
+        record=[]
+        rng=torch.Generator().manual_seed(seed+1800)
+        fresh=data(512*1500,2800+seed,512)
+        @torch.no_grad()
+        def check():
+            model.eval()
+            losses=[]
+            for batch in val.split(512):
+                losses.append(_alpha_terms(model((batch.cuda()-mean)/std).sum(1),-.5))
+            return torch.cat(losses).double().mean().item()
+        for i in range(2501):
+            if i:
+                model.train()
+                if i<=1000:
+                    pair=train[torch.randint(len(train),(512,),generator=rng)].cuda()
+                else:
+                    pair=next(fresh)
+                    optim.param_groups[0]["lr"]=1.e-5+4.5e-5*(1+math.cos(math.pi*(i-1000)/1500))
+                optim.zero_grad(set_to_none=True)
+                loss=_alpha_terms(model((pair-mean)/std).sum(1),-.5).mean()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
+                optim.step()
+            if i%100==0:
+                value=check()
+                log("refit",seed,i,value)
+                if i==0:
+                    assert abs(value-min(ck["val"]))<2.e-5, (value,min(ck["val"]))
+                record.append(value)
+                if value < best:
+                    best=value
+                    state={k:v.detach().cpu().clone() for k,v in model.state_dict().items()}
+                    picked=i
+        save=dict(model=state,mean=ck["mean"],std=ck["std"],val=record,history=list(range(0,2501,100)),
+                  best=picked,seed=seed,original_best=ck["best"],mode=args.mode)
+        torch.save(save,final.with_suffix(".tmp"))
+        final.with_suffix(".tmp").replace(final)
+    chosen=torch.load(final,map_location="cpu",weights_only=False)
+    log("chosen",seed,chosen["best"])
+    model.load_state_dict(chosen["model"])
+    antithetic(model,mean,std,f"{seed}_refit")
+
+if args.extend:
+    train,_=dataset(262144,727)
+    val,_=dataset(16384,728)
+    for seed in args.seeds:
+        extend(seed,train,val)
+    log("finished")
+    sys.exit(0)
 
 if not args.antithetic:
     train,norm=dataset(262144,727)
