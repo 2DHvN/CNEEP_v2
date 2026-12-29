@@ -134,25 +134,28 @@ with PdfPages(root/"thermal_kneep.pdf") as pdf:
     fig.text(.64,.118,"Shading spans the training seeds.",fontsize=10)
     fig.text(.64,.082,"All three panels share the same scale.",fontsize=10)
     save(fig,"boundary",pdf)
-    fig=frame("KNEEP   /   Recovery of the temperature boundary",
-        f"No springs   /   64 × 64 lattice   /   T = 3 in the central 32 × 32 square, T = 1 outside   /   {len(seeds)} training seeds")
-    estimates=[truth,*[v.mean(0) for v in cond]]
-    limits=1000*np.array([np.min(estimates),np.max(estimates)])
-    heat(fig,estimates,labels,Normalize(np.floor(limits[0]*2)/2,np.ceil(limits[1]*2)/2))
-    ax=fig.add_axes([.072,.126,.465,.213])
-    ax.set_title("Straight-edge profile   /   range across seeds",loc="left",size=11)
-    curve(ax,cond)
-    ax=fig.add_axes([.616,.126,.33,.213])
-    ax.set_title("Integrated EP rate",loc="left",size=11)
-    totals=[truth.sum(),*[a.sum((-1,-2)).mean() for a in cond]]
-    ax.barh([2,1,0],totals,height=.52,color=colors)
-    ax.set_yticks([2,1,0],["Theory","Global","Site"])
-    ax.set_xlim(0,1.22*max(totals))
-    for i,v in enumerate(totals):
-        ax.text(v+1,2-i,f"{v:.2f}",va="center",size=11)
-    fig.text(.612,.058,"Conditional test estimate using the exact OU increment mean.",size=9)
-    fig.text(.612,.034,"Training used sampled pairs only. All maps share one color scale.",size=9)
-    save(fig,"recovery",pdf)
+    for arr,name,title,note in [
+        (paired,"direct","KNEEP   /   Input normalization","Paired test innovations. Scores use the ELU model and data only."),
+        (cond,"recovery","KNEEP   /   Conditional evaluation","Diagnostic estimate using the exact OU conditional increment mean.")]:
+        fig=frame(title,
+            f"No springs   /   64 × 64 lattice   /   T = 3 in the central 32 × 32 square, T = 1 outside   /   {len(seeds)} training seeds")
+        estimates=[truth,*[v.mean(0) for v in arr]]
+        limits=1000*np.array([np.min(estimates),np.max(estimates)])
+        heat(fig,estimates,labels,Normalize(np.floor(limits[0]*2)/2,np.ceil(limits[1]*2)/2))
+        ax=fig.add_axes([.072,.126,.465,.213])
+        ax.set_title("Straight-edge profile   /   range across seeds",loc="left",size=11)
+        curve(ax,arr)
+        ax=fig.add_axes([.616,.126,.33,.213])
+        ax.set_title("Integrated EP rate",loc="left",size=11)
+        totals=[truth.sum(),*[a.sum((-1,-2)).mean() for a in arr]]
+        ax.barh([2,1,0],totals,height=.52,color=colors)
+        ax.set_yticks([2,1,0],["Theory","Global","Site"])
+        ax.set_xlim(0,1.22*max(totals))
+        for i,v in enumerate(totals):
+            ax.text(v+1,2-i,f"{v:.2f}",va="center",size=11)
+        fig.text(.612,.058,note,size=9)
+        fig.text(.612,.034,"Training used sampled pairs only. All maps share one color scale.",size=9)
+        save(fig,name,pdf)
     fig=frame("KNEEP   /   Raw test transitions","131,072 independent pairs   /   dt = 0.002   /   No analytic drift or stationary score used in these estimates")
     a,b=[v.mean(0) for v in raw]
     heat(fig,[a,b,sym(b)],["Global scale","Site scale","Site scale   /   eight symmetries"],Normalize(-20,55),"viridis")
