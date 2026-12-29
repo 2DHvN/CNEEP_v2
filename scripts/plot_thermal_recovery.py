@@ -62,7 +62,18 @@ with (out/"rates.csv").open("w",newline="") as f, (out/"training.csv").open("w",
             for tag,v in [("mean",m),("sd",sd)]:
                 w.writerow([stage,mode,tag,*v])
             print(stage,mode,"rates",m[:7].round(6),"recovery",m[17:].round(3),"SD",sd[17:].round(3))
-np.savez_compressed(out/"maps.npz",initial_global=maps[0,0],initial_site=maps[0,1],
+    gains=np.empty_like(maps[:,1])
+    for t,stage in enumerate(stages):
+        results=[]
+        for j,s in enumerate(seeds):
+            path=root/("site_"+str(s)+("_refit" if t else "")+"_gain_paired.npz")
+            gains[t,j]=np.load(path)["maps"]
+            u=summary(metrics(gains[t,j]))
+            results.append(u)
+            w.writerow([stage,"site_gain",s,*u])
+        w.writerow([stage,"site_gain","mean",*np.mean(results,0)])
+        w.writerow([stage,"site_gain","sd",*np.std(results,0,ddof=1)])
+np.savez_compressed(out/"maps.npz",initial_gain=gains[0],refit_gain=gains[1],initial_global=maps[0,0],initial_site=maps[0,1],
     refit_global=maps[1,0],refit_site=maps[1,1],finite=target,continuous=theory["continuous"])
 
 colors=["#455a70","#cc6438","#008779"]
@@ -166,5 +177,44 @@ for i in range(2):
     ax.legend(loc="best",frameon=False,fontsize=9)
 fig.text(.064,.019,"Profiles average the central 16 sites along each side. The shaded range spans the three training seeds after further training.",fontsize=10)
 save(fig,"interface")
+fig=page("Thermal interface   /   scale-ratio correction",
+         "Same refined ELU checkpoints, with or without a fixed bond factor. Maps average the eight square symmetries for display.")
+def sym(a):
+    return np.mean([np.rot90(v,j) for v in (a,a.T) for j in range(4)],axis=0)
+mix=[target.sum(0)[None],maps[1,1].sum(1),gains[1].sum(1)]
+names2=["Theory","Site scale","Site scale + bond factor"]
+for i,(label,a) in enumerate(zip(names2,mix)):
+    ax=fig.add_axes([.048+.294*i,.44,.255,.41])
+    im=ax.imshow(1000*sym(a.mean(0)),origin="lower",interpolation="nearest",cmap="magma",vmin=15.8,vmax=20.6)
+    ax.set_title(label,loc="left")
+    ax.set_xticks([0,16,32,48,63]); ax.set_yticks([0,16,32,48,63])
+fig.colorbar(im,cax=fig.add_axes([.91,.44,.013,.41]),label="Local rate  (× 10⁻³)")
+ax=fig.add_axes([.072,.13,.405,.21])
+ax.axvspan(-12,0,color="#ecf5fc"); ax.axvspan(0,12,color="#fff3e9")
+axis=np.arange(24)-11.5
+for a,label,c in zip(mix,names2,[colors[0],colors[2],"#8d408e"]):
+    p=1000*profile(a)
+    ax.plot(axis,p.mean(0),lw=1.7,marker="o",ms=3,color=c,label=label)
+ax.set_ylabel("Rate  (× 10⁻³)")
+ax.set_xlabel("Distance from boundary   (positive inside)")
+ax.set_title("Straight edges",loc="left")
+ax.set_xlim(-12,12)
+ax.legend(loc="upper right",frameon=False,fontsize=8)
+ax=fig.add_axes([.558,.13,.4,.21])
+vals=[reference[[3,5,0]][None],*[np.stack([metrics(a)[[3,5,0]] for a in dataset]) for dataset in (maps[1,1],gains[1])]]
+for j,(a,c) in enumerate(zip(vals,[colors[0],colors[2],"#8d408e"])):
+    xx=np.arange(3)+.255*(j-1)
+    avg=a.mean(0)
+    ax.bar(xx,avg,width=.23,color=c)
+    if j: ax.errorbar(xx,avg,a.std(0,ddof=1),fmt="none",color=ink,capsize=3,lw=1)
+    for X,Y in zip(xx,avg):
+        ax.text(X,Y+3,f"{Y:.1f}",ha="center",va="bottom",color=c,size=9)
+ax.set_xticks(np.arange(3),["k=2","k=4","Total"])
+ax.set_ylim(0,84)
+ax.set_title("Shell contributions and total",loc="left")
+ax.set_ylabel("EP rate")
+ax.grid(axis="y",alpha=.2)
+fig.text(.068,.027,"The bond factor uses training variances only. It is a first-order model correction, not an exact identity. Test pairs are shared across methods.",size=10)
+save(fig,"gain")
 pdf.close()
 
