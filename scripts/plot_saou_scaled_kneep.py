@@ -155,9 +155,9 @@ for j in range(2):
     ax.axvspan(-12,0,color="#ecf5fc"); ax.axvspan(0,12,color="#fff3e9")
     for i,(data,label) in enumerate(zip([true[None],base,pred],["Theory","Initial","Refined"])):
         v=profile(data)
-        ax.plot(axis,v.mean(0),color=colors[i],label=label,ls="--" if i==1 else "-",lw=2 if not i else 1.4,
+        ax.plot(axis[:16] if j else axis,(v.mean(0)[:16] if j else v.mean(0)),color=colors[i],label=label,ls="--" if i==1 else "-",lw=2 if not i else 1.4,
                 marker="o" if i==2 else None,ms=3)
-        if i==2: ax.fill_between(axis,v.min(0),v.max(0),color=colors[2],lw=0,alpha=.16)
+        if i==2: ax.fill_between(axis,v.min(0),v.max(0),where=(axis<0 if j else None),color=colors[2],lw=0,alpha=.16)
     ax.set_xlim((-10,10) if j==0 else (-9,-.1))
     ax.set_ylim((0,.167) if j==0 else (.013,.035))
     ax.set_title(["Across the thermal interface","Cold side   /   expanded view"][j],loc="left")
@@ -183,7 +183,7 @@ for j in range(2):
         ax.bar(xx,a.mean(0),width=.24,color=colors[i])
         if i: ax.errorbar(xx,a.mean(0),a.std(0,ddof=1),fmt="none",lw=1,capsize=3,color=ink)
         for q,z in zip(xx,a.mean(0)):
-            if z>1: ax.text(q,z+(5 if j else 7),f"{z:.1f}",ha="center",color=colors[i],weight="bold",fontsize=8.5)
+            if z>1: ax.text(q,z+(5 if j else 7)+(0 if j or i!=1 else 11),f"{z:.1f}",ha="center",color=colors[i],weight="bold",fontsize=8)
     ax.set_xticks(range(len(ticks)),ticks)
     ax.set_title(["Shell contribution","Recovery relative to theory"][j],loc="left")
     if not j: ax.set_xlabel("Shell k")
@@ -207,5 +207,34 @@ for j,stage in enumerate(runs):
     ax.set_ylabel("Validation loss"); ax.set_xlabel("Optimizer updates")
 fig.text(.06,.022,"Points mark the selected checkpoints. Refinement starts at the lowest validation loss of each initial run.",fontsize=10)
 save(fig,"spectra")
+def remove_bulk(a):
+    return a-np.where(d>0,a[masks["cold_bulk"]].mean(),a[masks["hot_bulk"]].mean())
+def symmetric(a):
+    return np.mean([np.rot90(z,i) for z in (a,a.T) for i in range(4)],axis=0)
+fig=page("Local deviations from the two bulk rates",
+         "Each map subtracts its own cold and hot bulk means, measured at least eight sites from the boundary.")
+residuals=[remove_bulk(true),remove_bulk(pred.mean(0))]
+for i,(a,title) in enumerate(zip([*residuals,symmetric(residuals[1])],
+        ["Theory","KNEEP   /   paired noise","KNEEP   /   symmetrized"])):
+    ax=fig.add_axes([.057+.29*i,.438,.247,.39])
+    im=ax.imshow(1000*a,origin="lower",interpolation="nearest",cmap="RdBu_r",norm=TwoSlopeNorm(vmin=-75,vcenter=0,vmax=19))
+    ax.set_title(title,loc="left")
+    ax.set_xticks([0,16,32,48,63]); ax.set_yticks([0,16,32,48,63])
+    ax.tick_params(length=2,labelsize=9)
+fig.colorbar(im,cax=fig.add_axes([.897,.438,.012,.39]),label="Change in EP rate  (× 10⁻³)",ticks=[-75,-50,-25,0,10,19])
+for j in range(2):
+    ax=fig.add_axes([.074+.48*j,.122,.399,.222])
+    sel=(axis<0)&(axis>-9) if j==0 else (axis>0)&(axis<9)
+    for i,data in enumerate([true[None],pred]):
+        v=1000*profile(np.stack([remove_bulk(a) for a in data]))[:,sel]
+        color=colors[2*i]
+        ax.plot(axis[sel],v.mean(0),label=["Theory","KNEEP"][i],color=color,marker=["o","s"][i])
+        if i: ax.fill_between(axis[sel],v.min(0),v.max(0),color=color,alpha=.2,lw=0)
+    ax.set_xlabel("Distance from boundary (sites, positive inside)")
+    ax.set_ylabel("Change in rate  (× 10⁻³)")
+    ax.set_title(["Cold side   /   increase","Hot side   /   decrease"][j],loc="left")
+    ax.legend(frameon=False)
+fig.text(.06,.024,"Changes are relative to the local bulk. Negative values do not indicate negative EP. The right map averages rotations and reflections.",size=9.5)
+save(fig,"edges")
 pdf.close()
 
