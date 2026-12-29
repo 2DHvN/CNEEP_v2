@@ -50,14 +50,14 @@ def solve(g):
 models={}
 unit=2*W.square().sum().item()
 print("uniform reference",unit)
-for key,g in [("constant",torch.ones_like(T)),("proportional",T),("inverse",1/T)]:
+for key,g in [("constant",torch.ones_like(T)),("proportional",T),("mild",1+.05*hot.double()),("inverse",1/T)]:
     ep,q=solve(g)
     models[key]=(g,ep,q)
     if key=="constant":
         assert abs(ep.sum().item()-70.55069191486504)<1e-7
-    if key=="proportional":
+    if key in ("proportional","mild"):
         factor=ep.sum().item()/unit
-        models["matched"]=(g*factor,ep/factor,q/factor)
+        models[key+"_matched"]=(g*factor,ep/factor,q/factor)
 prev=2*T*(W.square()@T)
 models["scaled_torque"]=(torch.ones_like(T),prev,T*prev)
 d=torch.maximum((X-31.5).abs(),(Y-31.5).abs())-16
@@ -75,13 +75,13 @@ with (out/"rates.csv").open("w",newline="") as f:
         print(key,np.round(vals,7))
         wr.writerow([key,*vals])
 np.savez(out/"fields.npz",T=array(T),**{k:np.stack([array(e),array(q)]) for k,(g,e,q) in models.items()})
-fig,axes=plt.subplots(2,3,figsize=(12.6,7.2),gridspec_kw={"height_ratios":[1,.62]},layout="constrained")
-for j,(key,name) in enumerate([("scaled_torque","Torque proportional to T"),("constant","Fixed torque and friction"),("matched","Friction proportional to T")]):
+fig,axes=plt.subplots(2,4,figsize=(16,7.1),gridspec_kw={"height_ratios":[1,.62]},layout="constrained")
+for j,(key,name) in enumerate([("scaled_torque","Torque proportional to T"),("constant","Fixed torque and friction"),("proportional_matched","Friction proportional to T"),("mild_matched","5% higher friction inside")]):
     g,ep,q=models[key]
     a=array(ep)
     ax=axes[0,j]
     im=ax.imshow(a*1000,origin="lower",interpolation="nearest",cmap="magma")
-    ax.set_title(name,fontsize=13,weight="bold",pad=10)
+    ax.set_title(name,fontsize=11,weight="bold",pad=10)
     ax.set_xticks([0,16,32,48,63]);ax.set_yticks([0,16,32,48,63])
     fig.colorbar(im,ax=ax,shrink=.82,format="%.1f")
     p=1000*a[24:40,6:26].mean(0)
