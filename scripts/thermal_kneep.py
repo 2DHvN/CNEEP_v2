@@ -92,7 +92,7 @@ def dataset(count,seed):
         m=m.mean((1,2),keepdim=True)
         s=s.mean(0,keepdim=True).expand(2,-1,-1)
     scale=(s-m.square()).sqrt()
-    return video,(m.float().view(1,1,2,1,1),scale.float()[None,None])
+    return video,(m.expand_as(scale).float()[None,None],scale.float()[None,None])
 
 @torch.no_grad()
 def evaluate(model,mean,std,seed):
