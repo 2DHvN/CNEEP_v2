@@ -116,8 +116,8 @@ def controls():
             if j==2:
                 box=ax.get_position()
                 cb=fig.colorbar(m,cax=fig.add_axes([.849,box.y0,.014,box.height]))
-                cb.set_label(r"Rate per site ($\\times 10^{-3}$)",size=11)
-    fig.text(.06,.036,r"Stationary solution.   Local baseline = $0.016875\\,T_i$, the rate of a uniform bath at the same temperature.   Excess is a signed difference.",size=11)
+                cb.set_label(r"Rate per site ($\times 10^{-3}$)",size=11)
+    fig.text(.06,.036,r"Stationary solution.   Local baseline = $0.016875\,T_i$, the rate of a uniform bath at the same temperature.   Excess is a signed difference.",size=11)
     fig.savefig(out/"bath.png",dpi=180)
     fig.savefig(out/"bath_check.png",dpi=66)
     return fig
