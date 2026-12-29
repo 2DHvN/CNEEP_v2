@@ -120,7 +120,7 @@ def solve(kappa):
             acc[0]+=inner(dotW(mid),vel).sum(0)
             acc[1]-=inner(z,dotW(z)).sum(0)
             for axis in (1,2):
-                acc[axis+1]+=.5*kappa*(inner(mid,vel.roll(-1,axis))-inner(vel,mid.roll(-1,axis))).sum(0)
+                acc[4-axis]+=.5*kappa*(inner(mid,vel.roll(-1,axis))-inner(vel,mid.roll(-1,axis))).sum(0)
         stats.append(acc/(16*batch))
     p,sk,u,v=torch.stack(stats).transpose(0,1)
     j=u-u.roll(1,2)+v-v.roll(1,1)
@@ -138,6 +138,9 @@ def solve(kappa):
                  vs.mean().item(),vs.std().item()/8**.5,*output(vs)]
             print(label,name,np.round(row[3:7],5),flush=True)
             rows.append(row)
+    # Require consistency of sampled rates with the lag-covariance calculation.
+    for row in rows:
+        assert abs(row[4]-row[5]) < 6*row[6]+1e-7, row
     return rows
 
 if __name__=="__main__":
