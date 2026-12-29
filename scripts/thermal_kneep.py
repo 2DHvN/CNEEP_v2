@@ -17,6 +17,8 @@ parser.add_argument("mode",choices=["global","site"])
 parser.add_argument("seeds",nargs="+",type=int)
 parser.add_argument("--antithetic",action="store_true",help="Score paired test transitions from existing checkpoints only")
 parser.add_argument("--extend",action="store_true",help="Compare best initial weights with low LR refinement and fresh batches")
+parser.add_argument("--gain", action="store_true",
+                    help="Frozen site model with the first-order symmetrized scale ratio in each shell convolution")
 args=parser.parse_args()
 sys.path.insert(0,str(args.kneep.resolve()))
 from scripts.saou_temperature import ExperimentConfig
@@ -194,6 +196,34 @@ def extend(seed, train, val):
     log("chosen",seed,chosen["best"])
     model.load_state_dict(chosen["model"])
     antithetic(model,mean,std,f"{seed}_refit")
+
+if args.gain:
+    # In locally whitened coordinates the skew part of the transformed drift
+    # has pair factor (s_i/s_j + s_j/s_i)/2. This approximation is not a
+    # coordinate transformation of the learned force. Keep each bias once.
+    from shell_force import ShellAbsoluteConv2d
+    from unittest.mock import patch
+    from torch.nn import functional as F
+    assert args.mode=="site"
+    def balanced(self,x):
+        w=self.weight*self.mask
+        def proj(u):
+            return F.conv2d(F.pad(u,(self.radius,)*4,mode="circular"),w)
+        return .5*(scale*proj(x/scale)+proj(x*scale)/scale)+self.bias[None,:,None,None]
+    for seed in args.seeds:
+        for stage in ["","_refit"]:
+            key=f"{seed}{stage}"
+            src=out/f"site_{key}.pt"
+            if not src.exists() or (out/f"site_{key}_gain_paired.npz").exists():
+                continue
+            ck=torch.load(src,map_location="cpu",weights_only=True)
+            scale=ck["std"].cuda().mean(2).reshape(1,1,L,L)
+            net=ShellForceKNEEP2D(hidden_channels=64,hidden_layers=3,max_distance=4,activation="elu").cuda()
+            net.load_state_dict(ck["model"])
+            with patch.object(ShellAbsoluteConv2d,"forward",balanced):
+                antithetic(net,ck["mean"],ck["std"],f"{key}_gain")
+            del net
+    sys.exit(0)
 
 if args.extend:
     train,_=dataset(262144,727)
