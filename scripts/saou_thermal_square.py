@@ -91,7 +91,8 @@ def solve(kappa):
     dx=divergence(*flux(Adt))
     # Exact Gaussian transition z' = exp(F dt) z + eta.
     eta=torch.linalg.cholesky(realspace(-torch.expm1(dt*denom)*Cq)).cfloat()
-    del lag,Cq,denom,temp,B,lookup,F,Adt
+    B=B.cfloat()
+    del lag,Cq,denom,temp,lookup,F,Adt
     vals=dict(T=T,variance=C.diagonal().real/2,ep=ep,Q=Q,P=P,jx=jx,jy=jy,div=div,
               transfer=transfer,Qswap=Qswap,finiteP=px,finiteJ=dx)
     saved={key:grids(value) for key,value in vals.items()}
@@ -110,9 +111,12 @@ def solve(kappa):
         g=torch.Generator(device=dev).manual_seed(5120+seed)
         def noise():
             return torch.randn(N,batch,device=dev,dtype=torch.complex64,generator=g)
-        acc=torch.zeros(4,L,L,dtype=torch.float64,device=dev)
+        acc=torch.zeros(5,L,L,dtype=torch.float64,device=dev)
         for _ in range(16):
             z=(chol@noise()).T.contiguous().view(batch,L,L)
+            # Conditional local EPR estimator using the known stationary score.
+            cur=(B @ z.view(batch,N).T).T
+            acc[4]+=(cur.abs().square().sum(0)/T).view(L,L)
             z1=apply(z,M)+(eta@noise()).T.contiguous().view(batch,L,L)
             mid=(z+z1)/2
             vel=(z1-z)/dt
@@ -122,12 +126,13 @@ def solve(kappa):
             for axis in (1,2):
                 acc[4-axis]+=.5*kappa*(inner(mid,vel.roll(-1,axis))-inner(vel,mid.roll(-1,axis))).sum(0)
         stats.append(acc/(16*batch))
-    p,sk,u,v=torch.stack(stats).transpose(0,1)
+    p,sk,u,v,epr=torch.stack(stats).transpose(0,1)
     j=u-u.roll(1,2)+v-v.roll(1,1)
-    for name,val in (("P",p),("skew",sk),("jx",u),("jy",v),("J",j),("Q",p-j)):
+    for name,val in (("ep",epr),("P",p),("skew",sk),("jx",u),("jy",v),("J",j),("Q",p-j)):
         saved["sample_"+name]=output(val)
     saved["dt"]=dt
     np.savez_compressed(out/f"k{int(kappa)}.npz",**saved)
+    print("site EP RMSE", (epr.mean(0).flatten()-ep).square().mean().sqrt().item())
     rows=[]
     for name,arr,truth,finite in [
             ("skew_out",sk,transfer,transfer),("bond_out",j,div,dx),
