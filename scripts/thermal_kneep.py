@@ -15,6 +15,7 @@ parser=argparse.ArgumentParser()
 parser.add_argument("kneep",type=Path)
 parser.add_argument("mode",choices=["global","site"])
 parser.add_argument("seeds",nargs="+",type=int)
+parser.add_argument("--antithetic",action="store_true",help="Score paired test transitions from existing checkpoints only")
 args=parser.parse_args()
 sys.path.insert(0,str(args.kneep.resolve()))
 from scripts.saou_temperature import ExperimentConfig
@@ -68,14 +69,16 @@ def channels(z):
     return torch.view_as_real(z).movedim(-1,1)
 
 @torch.no_grad()
-def data(count,seed,batch):
+def data(count,seed,batch,both=False):
     rng=torch.Generator(device="cuda").manual_seed(seed)
     def normal():
         return torch.randn(N,batch,generator=rng,dtype=torch.complex64,device="cuda")
     for _ in range(count//batch):
         x=(root@normal()).T.contiguous().reshape(-1,L,L)
-        y=torch.fft.ifft2(step*torch.fft.fft2(x))+(noise@normal()).T.contiguous().reshape(-1,L,L)
-        yield torch.stack([channels(x),channels(y)],1)
+        mu=torch.fft.ifft2(step*torch.fft.fft2(x))
+        eta=(noise@normal()).T.contiguous().reshape(-1,L,L)
+        for sign in ((1,-1) if both else (1,)):
+            yield torch.stack([channels(x),channels(mu+sign*eta)],1)
 
 def dataset(count,seed):
     video=torch.empty(count,2,2,L,L)
@@ -118,12 +121,33 @@ def evaluate(model,mean,std,seed):
         "theory",truth.sum(),"shells",rb.sum((1,2)))
 
 log("model",args.mode,asdict(cfg.training))
-train,norm=dataset(262144,727)
-val,_=dataset(16384,728)
-log("training data ready",norm[1].min().item(),norm[1].max().item())
+@torch.no_grad()
+def antithetic(model,mean,std,seed):
+    # Independent test set. Use only KNEEP's own local scores (no H or truth).
+    model.eval()
+    mean,std=mean.cuda(),std.cuda()
+    acc=torch.zeros(5,L,L,dtype=torch.float64,device="cuda")
+    totals=[]
+    for pair in data(131072,730,256,both=True):
+        scores=model((pair-mean)/std,return_maps=True)/(dt*N)
+        acc+=scores.sum(0,dtype=torch.float64)
+        totals.append(scores.sum((1,2,3)))
+    rates=torch.stack(totals).view(-1,2,256).mean(1).flatten()
+    maps=(acc/(2*len(rates))).cpu().numpy()
+    assert abs(maps.sum()-rates.mean().item())<1e-4
+    log("antithetic",seed,rates.mean().item(),rates.std().item()/len(rates)**.5)
+    np.savez_compressed(out/f"{args.mode}_{seed}_paired.npz",maps=maps,rates=rates.cpu().numpy())
+
+if not args.antithetic:
+    train,norm=dataset(262144,727)
+    val,_=dataset(16384,728)
+    log("training data ready",norm[1].min().item(),norm[1].max().item())
 for seed in args.seeds:
     dest=out/f"{args.mode}_{seed}.pt"
-    if (out/f"{args.mode}_{seed}.npz").exists():
+    if args.antithetic and not dest.exists():
+        raise FileNotFoundError(dest)
+    suffix="_paired" if args.antithetic else ""
+    if (out/f"{args.mode}_{seed}{suffix}.npz").exists():
         continue
     if not dest.exists():
         def progress(h):
@@ -140,7 +164,7 @@ for seed in args.seeds:
     saved=torch.load(dest,weights_only=False,map_location="cpu")
     model=ShellForceKNEEP2D(hidden_channels=64,hidden_layers=3,max_distance=4,activation="elu").cuda()
     model.load_state_dict(saved["model"])
-    evaluate(model,saved["mean"],saved["std"],seed)
+    (antithetic if args.antithetic else evaluate)(model,saved["mean"],saved["std"],seed)
     del model
 log("done")
 
