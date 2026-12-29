@@ -147,7 +147,7 @@ for t in range(2):
         ax.set_xlabel(["Update","Extra update"][t])
         ax.set_ylabel("Validation loss")
         ax.grid(alpha=.2)
-        ax.legend(ncol=3,fontsize=9,frameon=False,loc="upper left")
+        if not i and not t: fig.legend(*ax.get_legend_handles_labels(),loc="upper right",bbox_to_anchor=(.96,.98),ncol=3,frameon=False)
 fig.text(.064,.025,"Lower is better. Axes zoom in on the minima. Shading marks fresh training pairs. Validation pairs are fixed throughout.",fontsize=10)
 save(fig,"convergence")
 
@@ -155,11 +155,11 @@ def profile(a):
     return np.mean([np.rot90(a,k,axes=(-2,-1))[...,24:40,4:28].mean(-2) for k in range(4)],axis=0)
 fig=page("Thermal boundary after further training","Direct KNEEP scores on 131,072 independent initial states, each with paired innovations. The same scale is used for all three maps.")
 for i,m in enumerate([target.sum(0),*maps[1].sum(2).mean(1)]):
-    ax=fig.add_axes([.048+.294*i,.439,.255,.41])
+    ax=fig.add_axes([.048+.294*i,.422,.242,.39])
     im=ax.imshow(m*1000,origin="lower",cmap="magma",vmin=8,vmax=27,interpolation="nearest")
     ax.set_title(labels[i],loc="left")
     ax.set_xticks([0,16,32,48,63]); ax.set_yticks([0,16,32,48,63])
-fig.colorbar(im,cax=fig.add_axes([.91,.439,.013,.41]),label="Local rate  (× 10⁻³)")
+fig.colorbar(im,cax=fig.add_axes([.91,.422,.013,.39]),label="Local rate  (× 10⁻³)")
 for i in range(2):
     ax=fig.add_axes([.073+.482*i,.12,.394,.213])
     ax.axvspan(-12,0,color="#ecf5fc"); ax.axvspan(0,12,color="#fff3e9")
@@ -184,11 +184,11 @@ def sym(a):
 mix=[target.sum(0)[None],maps[1,1].sum(1),gains[1].sum(1)]
 names2=["Theory","Site scale","Site scale + bond factor"]
 for i,(label,a) in enumerate(zip(names2,mix)):
-    ax=fig.add_axes([.048+.294*i,.44,.255,.41])
+    ax=fig.add_axes([.048+.294*i,.422,.242,.39])
     im=ax.imshow(1000*sym(a.mean(0)),origin="lower",interpolation="nearest",cmap="magma",vmin=15.8,vmax=20.6)
     ax.set_title(label,loc="left")
     ax.set_xticks([0,16,32,48,63]); ax.set_yticks([0,16,32,48,63])
-fig.colorbar(im,cax=fig.add_axes([.91,.44,.013,.41]),label="Local rate  (× 10⁻³)")
+fig.colorbar(im,cax=fig.add_axes([.91,.422,.013,.39]),label="Local rate  (× 10⁻³)")
 ax=fig.add_axes([.072,.13,.405,.21])
 ax.axvspan(-12,0,color="#ecf5fc"); ax.axvspan(0,12,color="#fff3e9")
 axis=np.arange(24)-11.5
